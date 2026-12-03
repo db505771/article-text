@@ -1,0 +1,805 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Article Viewer</title>
+
+<style>
+:root {
+  --color1: #FFFFFF;
+  --color2: #FFFFFF;
+  --color3: #AAAAAA;
+  --color4: #666666;
+
+  --gradient1: linear-gradient(
+    90deg, var(--color1) 0%, var(--color2) 100%
+  );
+
+  --gradient2: linear-gradient(
+    90deg, var(--color3) 0%, var(--color4) 100%
+  );
+
+  --font1: system-ui, sans-serif;
+  --font2: system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: transparent;
+  color: var(--color1);
+  font-family: var(--font2);
+  overflow-x: hidden;
+}
+
+.article {
+  padding: 12px;
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.primary {
+  color: var(--color1);
+  background: var(--gradient1);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.secondary {
+  color: var(--color3);
+  background: var(--gradient2);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+h1, h2, h3 {
+  font-family: var(--font1);
+  font-weight: 750;
+  line-height: 1.25;
+  margin: 18px 0 8px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+h1 {
+  font-size: 28px;
+}
+
+h2 {
+  font-size: 23px;
+}
+
+h3 {
+  font-size: 19px;
+}
+
+p {
+  margin: 0 0 14px;
+  white-space: pre-wrap;
+}
+
+.article > :first-child {
+  margin-top: 0;
+}
+
+strong {
+  font-weight: 750;
+}
+
+em {
+  font-style: italic;
+}
+
+u {
+  text-decoration: underline;
+}
+
+s {
+  text-decoration: line-through;
+}
+
+ul, ol {
+  margin: 8px 0 14px;
+  padding-left: 24px;
+}
+
+li {
+  margin-bottom: 5px;
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: var(--gradient2);
+  opacity: 0.4;
+  margin: 18px 0;
+}
+
+blockquote {
+  margin: 12px 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--color3);
+}
+
+a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.status {
+  text-align: center;
+  padding: 24px 8px;
+}
+
+.status-title {
+  font-family: var(--font1);
+  font-size: 23px;
+  font-weight: 750;
+  margin-bottom: 6px;
+  display: inline-block;
+}
+
+.status-description {
+  font-family: var(--font2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.loading {
+  font-size: 14px;
+  text-align: center;
+  padding: 24px 8px;
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="article" class="article"></div>
+
+<script>
+
+const CSV_URL =
+  "https://docs.google.com/spreadsheets/d/e/2PACX-1vS76e25xZtn37_ZBTRzd8fkpaNwKreylZFUUMtPKn7I42dJDwc6ihCybjwv1ZmA67oueOAcGge15oXY/pub?gid=0&single=true&output=csv";
+
+const root = document.documentElement;
+const article = document.getElementById("article");
+
+let loadVersion = 0;
+
+/* SAFE URL DECODING */
+
+function decode(value) {
+  try {
+    return decodeURIComponent(value || "");
+  } catch {
+    return value || "";
+  }
+}
+
+/* URL CUSTOMIZATION */
+
+function readURL() {
+
+  const raw = window.location.hash.slice(1);
+  const parts = raw.split("/").map(decode);
+
+  return {
+    color1: parts[0] || "",
+    color2: parts[1] || "",
+    color3: parts[2] || "",
+    color4: parts[3] || "",
+    font1: parts[4] || "",
+    font2: parts[5] || "",
+    id: (parts[6] || "").trim()
+  };
+}
+
+/* VALIDATE COLORS */
+
+function getColor(value, fallback) {
+
+  value = (value || "")
+    .trim()
+    .replace(/^#/, "");
+
+  if (/^[0-9a-fA-F]{6}$/.test(value)) {
+    return "#" + value;
+  }
+
+  if (/^[0-9a-fA-F]{3}$/.test(value)) {
+    return "#" + value;
+  }
+
+  return fallback;
+}
+
+/* CUSTOM FONTS */
+
+const loadedFonts = new Set();
+
+function setFont(variable, value) {
+
+  value = (value || "").trim();
+
+  if (!value || !/^[a-zA-Z0-9 _-]+$/.test(value)) {
+
+    root.style.setProperty(
+      variable,
+      "system-ui, sans-serif"
+    );
+
+    return;
+  }
+
+  const standardFonts = [
+    "system-ui",
+    "sans-serif",
+    "serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "Arial",
+    "Helvetica",
+    "Georgia",
+    "Verdana",
+    "Times New Roman"
+  ];
+
+  const standard = standardFonts.find(
+    font => font.toLowerCase() === value.toLowerCase()
+  );
+
+  if (standard) {
+
+    root.style.setProperty(
+      variable,
+      standard + ", sans-serif"
+    );
+
+    return;
+  }
+
+  if (!loadedFonts.has(value)) {
+
+    const link = document.createElement("link");
+
+    link.rel = "stylesheet";
+
+    link.href =
+      "https://fonts.googleapis.com/css2?family=" +
+      encodeURIComponent(value).replace(/%20/g, "+") +
+      ":wght@400;500;600;700;800&display=swap";
+
+    document.head.appendChild(link);
+
+    loadedFonts.add(value);
+  }
+
+  root.style.setProperty(
+    variable,
+    '"' + value + '", system-ui, sans-serif'
+  );
+}
+
+/* APPLY CUSTOMIZATION */
+
+function applyTheme(data) {
+
+  root.style.setProperty(
+    "--color1",
+    getColor(data.color1, "#FFFFFF")
+  );
+
+  root.style.setProperty(
+    "--color2",
+    getColor(data.color2, "#FFFFFF")
+  );
+
+  root.style.setProperty(
+    "--color3",
+    getColor(data.color3, "#AAAAAA")
+  );
+
+  root.style.setProperty(
+    "--color4",
+    getColor(data.color4, "#666666")
+  );
+
+  setFont("--font1", data.font1);
+  setFont("--font2", data.font2);
+}
+
+/* CSV PARSER */
+
+/*
+  Preserves:
+  - Paragraph breaks
+  - Commas inside articles
+  - Quotation marks
+  - Emojis
+  - Multiline spreadsheet cells
+*/
+
+function parseCSV(csv) {
+
+  csv = csv.replace(/^\uFEFF/, "");
+
+  const rows = [];
+
+  let row = [];
+  let cell = "";
+  let insideQuotes = false;
+
+  for (let i = 0; i < csv.length; i++) {
+
+    const char = csv[i];
+    const next = csv[i + 1];
+
+    if (char === '"') {
+
+      if (insideQuotes && next === '"') {
+
+        cell += '"';
+        i++;
+
+      } else if (insideQuotes) {
+
+        insideQuotes = false;
+
+      } else if (cell === "") {
+
+        insideQuotes = true;
+
+      } else {
+
+        cell += char;
+      }
+
+    } else if (char === "," && !insideQuotes) {
+
+      row.push(cell);
+      cell = "";
+
+    } else if (
+      (char === "\n" || char === "\r") &&
+      !insideQuotes
+    ) {
+
+      row.push(cell);
+      rows.push(row);
+
+      row = [];
+      cell = "";
+
+      if (char === "\r" && next === "\n") {
+        i++;
+      }
+
+    } else {
+
+      cell += char;
+    }
+  }
+
+  if (cell !== "" || row.length) {
+
+    row.push(cell);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+/* PREVENT HTML INJECTION */
+
+function escapeHTML(text) {
+
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* INLINE ARTICLE FORMATTING */
+
+function formatText(text) {
+
+  text = escapeHTML(text);
+
+  // Bold and italic
+
+  text = text.replace(
+    /\*\*\*(.+?)\*\*\*/g,
+    "<strong><em>$1</em></strong>"
+  );
+
+  // Bold
+
+  text = text.replace(
+    /\*\*(.+?)\*\*/g,
+    "<strong>$1</strong>"
+  );
+
+  // Italic
+
+  text = text.replace(
+    /\*(.+?)\*/g,
+    "<em>$1</em>"
+  );
+
+  // Underline
+
+  text = text.replace(
+    /__(.+?)__/g,
+    "<u>$1</u>"
+  );
+
+  // Strikethrough
+
+  text = text.replace(
+    /~~(.+?)~~/g,
+    "<s>$1</s>"
+  );
+
+  // Secondary text
+
+  text = text.replace(
+    /\[grey\](.+?)\[\/grey\]/gi,
+    '<span class="secondary">$1</span>'
+  );
+
+  return text;
+}
+
+/* ARTICLE FORMATTING */
+
+function formatArticle(text) {
+
+  text = String(text)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/\[br\]/gi, "\n")
+    .replace(/\[p\]/gi, "\n\n");
+
+  const lines = text.split("\n");
+
+  let html = "";
+  let listType = null;
+  let paragraph = [];
+
+  function closeList() {
+
+    if (listType) {
+
+      html += "</" + listType + ">";
+      listType = null;
+    }
+  }
+
+  function closeParagraph() {
+
+    if (paragraph.length) {
+
+      html +=
+        '<p class="primary">' +
+        paragraph.map(formatText).join("<br>") +
+        "</p>";
+
+      paragraph = [];
+    }
+  }
+
+  for (const originalLine of lines) {
+
+    const line = originalLine.trim();
+
+    // Paragraph break
+
+    if (!line) {
+
+      closeList();
+      closeParagraph();
+
+      continue;
+    }
+
+    // Divider
+
+    if (line === "---") {
+
+      closeList();
+      closeParagraph();
+
+      html += "<hr>";
+
+      continue;
+    }
+
+    // Headings
+
+    const heading = line.match(
+      /^(#{1,3})\s+(.+)$/
+    );
+
+    if (heading) {
+
+      closeList();
+      closeParagraph();
+
+      const level = heading[1].length;
+
+      html +=
+        "<h" + level + ' class="primary">' +
+        formatText(heading[2]) +
+        "</h" + level + ">";
+
+      continue;
+    }
+
+    // Bullet points
+
+    const bullet = line.match(
+      /^[-•]\s+(.+)$/
+    );
+
+    if (bullet) {
+
+      closeParagraph();
+
+      if (listType !== "ul") {
+
+        closeList();
+
+        html += '<ul class="primary">';
+        listType = "ul";
+      }
+
+      html +=
+        "<li>" +
+        formatText(bullet[1]) +
+        "</li>";
+
+      continue;
+    }
+
+    // Numbered lists
+
+    const numbered = line.match(
+      /^(\d+)\.\s+(.+)$/
+    );
+
+    if (numbered) {
+
+      closeParagraph();
+
+      if (listType !== "ol") {
+
+        closeList();
+
+        html +=
+          '<ol class="primary" start="' +
+          Number(numbered[1]) + '">';
+
+        listType = "ol";
+      }
+
+      html +=
+        "<li>" +
+        formatText(numbered[2]) +
+        "</li>";
+
+      continue;
+    }
+
+    // Quotes
+
+    if (line.startsWith("> ")) {
+
+      closeList();
+      closeParagraph();
+
+      html +=
+        '<blockquote class="secondary">' +
+        formatText(line.slice(2)) +
+        "</blockquote>";
+
+      continue;
+    }
+
+    // Regular article text
+
+    closeList();
+
+    paragraph.push(originalLine);
+  }
+
+  closeList();
+  closeParagraph();
+
+  return html;
+}
+
+/* ARTICLE UNDER REVIEW */
+
+function showUnderReview() {
+
+  article.innerHTML = `
+    <div class="status">
+
+      <div class="status-title primary">
+        Article under review
+      </div>
+
+      <div class="status-description secondary">
+        This article was recently published and is being reviewed
+      </div>
+
+    </div>
+  `;
+}
+
+/* LOADING */
+
+function showLoading() {
+
+  article.innerHTML = `
+    <div class="loading secondary">
+      Loading article...
+    </div>
+  `;
+}
+
+/* CONNECTION ERROR */
+
+function showError() {
+
+  article.innerHTML = `
+    <div class="status">
+
+      <div class="status-title primary">
+        Unable to load article
+      </div>
+
+      <div class="status-description secondary">
+        Please try again later.
+      </div>
+
+    </div>
+  `;
+}
+
+/* LOAD ARTICLE FROM GOOGLE SHEETS */
+
+async function loadArticle() {
+
+  const version = ++loadVersion;
+
+  const data = readURL();
+
+  applyTheme(data);
+
+  const articleID = data.id;
+
+  if (!articleID) {
+
+    showUnderReview();
+    return;
+  }
+
+  showLoading();
+
+  try {
+
+    const response = await fetch(
+      CSV_URL + "&_=" + Date.now(),
+      {
+        cache: "no-store"
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        "HTTP " + response.status
+      );
+    }
+
+    const csv = await response.text();
+
+    if (version !== loadVersion) {
+      return;
+    }
+
+    if (/^\s*<(?:!doctype|html)/i.test(csv)) {
+      throw new Error("Invalid CSV response");
+    }
+
+    const rows = parseCSV(csv);
+
+    /*
+      Column A = Adalo ID
+      Column B = Article Text
+
+      Search newest rows first in case
+      Zapier created duplicate IDs.
+    */
+
+    let foundArticle = null;
+
+    for (let i = rows.length - 1; i >= 0; i--) {
+
+      const row = rows[i];
+
+      const sheetID = String(
+        row[0] || ""
+      ).trim();
+
+      if (sheetID === articleID) {
+
+        foundArticle = row[1] || "";
+
+        break;
+      }
+    }
+
+    // Article does not exist or is empty
+
+    if (
+      foundArticle === null ||
+      !foundArticle.trim()
+    ) {
+
+      showUnderReview();
+
+      return;
+    }
+
+    // Display article
+
+    article.innerHTML =
+      formatArticle(foundArticle);
+
+  } catch (error) {
+
+    if (version !== loadVersion) {
+      return;
+    }
+
+    console.error(
+      "Article loading failed:",
+      error
+    );
+
+    showError();
+  }
+}
+
+/* INITIAL LOAD */
+
+loadArticle();
+
+/* RELOAD WHEN URL CHANGES */
+
+window.addEventListener(
+  "hashchange",
+  loadArticle
+);
+
+</script>
+
+</body>
+</html>
