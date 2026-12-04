@@ -47,6 +47,8 @@ html, body {
   overflow-wrap: anywhere;
 }
 
+/* PRIMARY TEXT */
+
 .primary {
   color: var(--color1);
   background: var(--gradient1);
@@ -55,6 +57,8 @@ html, body {
   -webkit-text-fill-color: transparent;
 }
 
+/* SECONDARY TEXT */
+
 .secondary {
   color: var(--color3);
   background: var(--gradient2);
@@ -62,6 +66,21 @@ html, body {
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* ARTICLE SUMMARY */
+
+.article-summary {
+  font-family: var(--font2);
+  font-size: 12px;
+  font-weight: 300;
+  line-height: 1.5;
+  margin: 0 0 14px;
+  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* HEADINGS */
 
 h1, h2, h3 {
   font-family: var(--font1);
@@ -84,14 +103,19 @@ h3 {
   font-size: 19px;
 }
 
+/* PARAGRAPHS */
+
 p {
   margin: 0 0 14px;
   white-space: pre-wrap;
 }
 
-.article > :first-child {
+.article > :first-child,
+.article-content > :first-child {
   margin-top: 0;
 }
+
+/* FORMATTING */
 
 strong {
   font-weight: 750;
@@ -109,6 +133,8 @@ s {
   text-decoration: line-through;
 }
 
+/* LISTS */
+
 ul, ol {
   margin: 8px 0 14px;
   padding-left: 24px;
@@ -118,6 +144,8 @@ li {
   margin-bottom: 5px;
 }
 
+/* DIVIDER */
+
 hr {
   border: none;
   height: 1px;
@@ -125,6 +153,8 @@ hr {
   opacity: 0.4;
   margin: 18px 0;
 }
+
+/* QUOTES */
 
 blockquote {
   margin: 12px 0;
@@ -136,6 +166,8 @@ a {
   color: inherit;
   text-decoration: underline;
 }
+
+/* STATUS */
 
 .status {
   text-align: center;
@@ -281,7 +313,7 @@ function setFont(variable, value) {
     link.href =
       "https://fonts.googleapis.com/css2?family=" +
       encodeURIComponent(value).replace(/%20/g, "+") +
-      ":wght@400;500;600;700;800&display=swap";
+      ":wght@300;400;500;600;700;800&display=swap";
 
     document.head.appendChild(link);
 
@@ -323,15 +355,6 @@ function applyTheme(data) {
 }
 
 /* CSV PARSER */
-
-/*
-  Preserves:
-  - Paragraph breaks
-  - Commas inside articles
-  - Quotation marks
-  - Emojis
-  - Multiline spreadsheet cells
-*/
 
 function parseCSV(csv) {
 
@@ -634,6 +657,38 @@ function formatArticle(text) {
   return html;
 }
 
+/* ARTICLE SUMMARY */
+
+function formatSummary(summary) {
+
+  summary = String(summary || "").trim();
+
+  // Hide summary if column C is empty
+
+  if (!summary) {
+    return "";
+  }
+
+  // Prevent duplicate surrounding quotes
+
+  if (
+    (summary.startsWith("“") && summary.endsWith("”")) ||
+    (summary.startsWith('"') && summary.endsWith('"'))
+  ) {
+    summary = summary.slice(1, -1).trim();
+  }
+
+  if (!summary) {
+    return "";
+  }
+
+  return (
+    '<div class="article-summary secondary">' +
+    "“" + escapeHTML(summary) + "”" +
+    "</div>"
+  );
+}
+
 /* ARTICLE UNDER REVIEW */
 
 function showUnderReview() {
@@ -713,6 +768,7 @@ async function loadArticle() {
     );
 
     if (!response.ok) {
+
       throw new Error(
         "HTTP " + response.status
       );
@@ -731,14 +787,15 @@ async function loadArticle() {
     const rows = parseCSV(csv);
 
     /*
-      Column A = Adalo ID
-      Column B = Article Text
-
-      Search newest rows first in case
-      Zapier created duplicate IDs.
+      COLUMN A = Article ID
+      COLUMN B = Article Text
+      COLUMN C = Article Summary
     */
 
     let foundArticle = null;
+    let foundSummary = "";
+
+    // Search newest rows first
 
     for (let i = rows.length - 1; i >= 0; i--) {
 
@@ -751,6 +808,7 @@ async function loadArticle() {
       if (sheetID === articleID) {
 
         foundArticle = row[1] || "";
+        foundSummary = row[2] || "";
 
         break;
       }
@@ -768,10 +826,13 @@ async function loadArticle() {
       return;
     }
 
-    // Display article
+    // Display summary above article
 
     article.innerHTML =
-      formatArticle(foundArticle);
+      formatSummary(foundSummary) +
+      '<div class="article-content">' +
+      formatArticle(foundArticle) +
+      "</div>";
 
   } catch (error) {
 
